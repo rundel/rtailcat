@@ -1,6 +1,6 @@
 #' Save and load tailcat keys
 #'
-#' `tailcat_keys_save()` writes keys from [tailcat_keygen()] to a file that only the current user can read, and `tailcat_keys_load()` reads them back. Together they give a server a stable address, or a client a stable public key, across R sessions. `tailcat_keygen(path)` combines the two: it loads the keys from `path` if the file exists and otherwise generates keys and saves them there.
+#' `tailcat_keys_save()` writes keys from [tailcat_keygen()] to a file, and `tailcat_keys_load()` reads them back. Together they give a server a stable address, or a client a stable public key, across R sessions. `tailcat_keygen(path)` combines the two: it loads the keys from `path` if the file exists and otherwise generates keys and saves them there. Concurrent calls that initialize the same file return the same keys.
 #'
 #' The file is JSON with the fields `private_key`, `public_key`, and `preshared_key`, in tailcat's text encoding, so it can be inspected and moved between machines. It holds the secrets in plain text: anyone who can read it can run a server at the same address, or connect as the same client. On Unix-alikes the file is created with mode `0600` (owner read and write) and its folder, if it has to be created, with mode `0700`; the file is written under a restrictive umask and moved into place, so it is never readable by others, even briefly. `tailcat_keys_load()` warns if the file can be read by other users. On Windows file modes do not apply: the file gets the permissions of its folder, so keep it in a folder only you can read, such as one in your user profile.
 #'
@@ -18,10 +18,17 @@ tailcat_keys_save = function(keys, path, overwrite = FALSE) {
   if (!inherits(keys, "tailcat_keys")) {
     abort_invalid("{.arg keys} must be a {.cls tailcat_keys} object from {.fn tailcat_keygen}.")
   }
-  key = check_key(keys)
   path = check_path(path)
   check_flag(overwrite, "overwrite")
-  json = jsonlite::toJSON(
+  if (!write_private(keys_json(keys), path, overwrite)) {
+    abort_file_exists(path)
+  }
+  invisible(keys)
+}
+
+keys_json = function(keys) {
+  key = check_key(keys)
+  as.character(jsonlite::toJSON(
     list(
       private_key = key$private_key,
       public_key = enc2utf8(keys$public_key),
@@ -29,9 +36,7 @@ tailcat_keys_save = function(keys, path, overwrite = FALSE) {
     ),
     auto_unbox = TRUE,
     pretty = TRUE
-  )
-  write_private(as.character(json), path, overwrite)
-  invisible(keys)
+  ))
 }
 
 #' @rdname tailcat_keys_save
@@ -54,7 +59,7 @@ tailcat_keys_load = function(path) {
 
 #' Pass a tailcat address through a file
 #'
-#' `tailcat_address_write()` writes a server's address to a file that only the current user can read, and `tailcat_address_read()` reads it back, for scripts and jobs that hand an address over through a shared file system rather than printing it. The address is a secret: anyone who can read it can connect to the server.
+#' `tailcat_address_write()` writes a server's address to a file, and `tailcat_address_read()` reads it back, for scripts and jobs that hand an address over through a shared file system rather than printing it. The address is a secret: anyone who can read it can connect to the server.
 #'
 #' The file holds the address as a single line of text. On Unix-alikes it is created with mode `0600` (owner read and write), under a restrictive umask and moved into place, so it is never readable by others, even briefly; `tailcat_address_read()` warns if the file can be read by other users. On Windows file modes do not apply, as described in [tailcat_keys_save()].
 #'
@@ -78,7 +83,9 @@ tailcat_address_write = function(address, path, overwrite = FALSE) {
   text = check_address(text)
   path = check_path(path)
   check_flag(overwrite, "overwrite")
-  write_private(text, path, overwrite)
+  if (!write_private(text, path, overwrite)) {
+    abort_file_exists(path)
+  }
   invisible(address)
 }
 
@@ -98,20 +105,27 @@ tailcat_address_read = function(path) {
   new_secret(lines)
 }
 
-# The file is written to a temporary name in the same folder under umask 077
-# and renamed into place, so it is never readable by others, not even while
-# it is being written, and a failed write leaves any old file intact.
+abort_file_exists = function(path, call = rlang::caller_env()) {
+  abort_invalid(
+    c("{.path {path}} already exists.", i = "Use {.code overwrite = TRUE} to replace it."),
+    call = call
+  )
+}
+
+# Publish a fully written file. Exclusive publication refuses an existing destination
+# atomically, even when two processes finish writing at the same time.
+# FALSE means another file already occupies the path.
 write_private = function(text, path, overwrite, call = rlang::caller_env()) {
-  if (file.exists(path) && !overwrite) {
-    abort_invalid(
-      c("{.path {path}} already exists.", i = "Use {.code overwrite = TRUE} to replace it."),
-      call = call
-    )
+  if (!overwrite && file.exists(path)) {
+    return(FALSE)
   }
   old = Sys.umask("077")
   on.exit(Sys.umask(old), add = TRUE)
   dir = dirname(path)
-  if (!dir.exists(dir) && !dir.create(dir, recursive = TRUE, mode = "0700")) {
+  if (!dir.exists(dir)) {
+    dir.create(dir, recursive = TRUE, mode = "0700", showWarnings = FALSE)
+  }
+  if (!dir.exists(dir)) {
     tailcat_abort(
       status_failure,
       headline = cli::format_inline("Could not create the folder {.path {dir}}."),
@@ -128,14 +142,31 @@ write_private = function(text, path, overwrite, call = rlang::caller_env()) {
     },
     error = \(e) FALSE
   )
-  if (!ok || !file.rename(tmp, path)) {
+  if (ok) {
+    if (overwrite) {
+      ok = file.rename(tmp, path)
+    } else {
+      ok = publish_file(tmp, path)
+      if (!ok && file.exists(path)) {
+        return(FALSE)
+      }
+    }
+  }
+  if (!ok) {
     tailcat_abort(
       status_failure,
       headline = cli::format_inline("Could not write {.path {path}}."),
       call = call
     )
   }
-  invisible(path)
+  TRUE
+}
+
+# Pass the same path bytes R uses for the temporary file. Windows uses wide
+# paths, which the native code constructs from UTF-8.
+publish_file = function(tmp, path) {
+  encode = if (.Platform$OS.type == "windows") enc2utf8 else enc2native
+  rtc_publish_file(charToRaw(encode(tmp)), charToRaw(encode(path)))
 }
 
 read_private = function(path, what, call = rlang::caller_env()) {

@@ -5,6 +5,13 @@
 #include "cpp11/declarations.hpp"
 #include <R_ext/Visibility.h>
 
+// files.cpp
+bool rtc_publish_file(cpp11::raws source, cpp11::raws destination);
+extern "C" SEXP _rtailcat_rtc_publish_file(SEXP source, SEXP destination) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(rtc_publish_file(cpp11::as_cpp<cpp11::decay_t<cpp11::raws>>(source), cpp11::as_cpp<cpp11::decay_t<cpp11::raws>>(destination)));
+  END_CPP11
+}
 // rtailcat.cpp
 int rtc_abi_version();
 extern "C" SEXP _rtailcat_rtc_abi_version() {
@@ -219,6 +226,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_rtailcat_rtc_key_generate",         (DL_FUNC) &_rtailcat_rtc_key_generate,         0},
     {"_rtailcat_rtc_listener_accept",      (DL_FUNC) &_rtailcat_rtc_listener_accept,      3},
     {"_rtailcat_rtc_operations_in_flight", (DL_FUNC) &_rtailcat_rtc_operations_in_flight, 0},
+    {"_rtailcat_rtc_publish_file",         (DL_FUNC) &_rtailcat_rtc_publish_file,         2},
     {"_rtailcat_rtc_server_allow_client",  (DL_FUNC) &_rtailcat_rtc_server_allow_client,  4},
     {"_rtailcat_rtc_server_listen",        (DL_FUNC) &_rtailcat_rtc_server_listen,        5},
     {"_rtailcat_rtc_server_new",           (DL_FUNC) &_rtailcat_rtc_server_new,           1},

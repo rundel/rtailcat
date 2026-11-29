@@ -70,5 +70,6 @@ jobs:
       # catches the network tests being skipped (NOT_CRAN unset, RTAILCAT_SKIP_ONLINE) or
       # pointed at another relay (RTAILCAT_TEST_REGION).
       - name: Confirm the tests used the local relay
-        run: grep -h "rtailcat tests: using a local relay" check/rtailcat.Rcheck/tests/testthat.Rout
+        run: |
+          grep -h "rtailcat tests: using a local relay" check/rtailcat.Rcheck/tests/testthat.Rout
         shell: bash

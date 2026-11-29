@@ -98,7 +98,7 @@ TailcatConnection = R6::R6Class(
       max_bytes = check_max_bytes(max_bytes)
       call = rlang::current_env()
       convert_read(
-        private$run(all_reader(max_bytes), "read to the end of the stream", timeout, call),
+        private$run("all", max_bytes, "read to the end of the stream", timeout, call),
         as
       )
     },
@@ -115,7 +115,8 @@ TailcatConnection = R6::R6Class(
       max_bytes = check_max_bytes(max_bytes)
       call = error_call(rlang::current_env())
       private$run_async(
-        all_reader(max_bytes),
+        "all",
+        max_bytes,
         "read to the end of the stream",
         timeout,
         call,
@@ -136,7 +137,7 @@ TailcatConnection = R6::R6Class(
       timeout = check_timeout(timeout)
       as = check_as(as)
       call = rlang::current_env()
-      convert_read(private$run(exact_reader(n), exact_op(n), timeout, call), as)
+      convert_read(private$run("exact", n, exact_op(n), timeout, call), as)
     },
 
     #' @description Asynchronous version of `$read_exact()`. Canceling the promise with [tailcat_cancel()] ends the read in flight and starts no further reads.
@@ -150,7 +151,7 @@ TailcatConnection = R6::R6Class(
       timeout = check_timeout(timeout)
       as = check_as(as)
       call = error_call(rlang::current_env())
-      private$run_async(exact_reader(n), exact_op(n), timeout, call, \(x) convert_read(x, as, call))
+      private$run_async("exact", n, exact_op(n), timeout, call, \(x) convert_read(x, as, call))
     },
 
     #' @description Send `data` as one message (TCP only), for the peer to read with `$read_message()`. See the section on messages.
@@ -199,7 +200,7 @@ TailcatConnection = R6::R6Class(
       as = check_as(as)
       max_bytes = check_max_bytes(max_bytes)
       call = rlang::current_env()
-      convert_read(private$run(message_reader(max_bytes), "read a message", timeout, call), as)
+      convert_read(private$run("message", max_bytes, "read a message", timeout, call), as)
     },
 
     #' @description Asynchronous version of `$read_message()`. Canceling the promise with [tailcat_cancel()] ends the read in flight and starts no further reads; a message read part way is lost.
@@ -213,7 +214,7 @@ TailcatConnection = R6::R6Class(
       as = check_as(as)
       max_bytes = check_max_bytes(max_bytes)
       call = error_call(rlang::current_env())
-      private$run_async(message_reader(max_bytes), "read a message", timeout, call, \(x) {
+      private$run_async("message", max_bytes, "read a message", timeout, call, \(x) {
         convert_read(x, as, call)
       })
     },
@@ -460,14 +461,18 @@ TailcatConnection = R6::R6Class(
     reading = FALSE,
     read_generation = 0L,
     read_cancel = NULL,
-    context = function(op, timeout) {
-      list(op = op, object = "connection", timeout = timeout, handle = private$handle)
+    run = function(mode, limit, op, timeout, call) {
+      result = rtc_stream_read(private$handle, mode, limit, timeout, NULL)
+      stream_value(private$check(result, op, timeout, call = call), call)
     },
-    run = function(reader, op, timeout, call) {
-      run_reader(private$handle, reader, timeout, private$context(op, timeout), call)
-    },
-    run_async = function(reader, op, timeout, call, transform) {
-      reader_promise(private$handle, reader, timeout, private$context(op, timeout), call, transform)
+    run_async = function(mode, limit, op, timeout, call, transform) {
+      private$promise(
+        \(callback) rtc_stream_read(private$handle, mode, limit, timeout, callback),
+        \(result) transform(stream_value(result, call)),
+        op,
+        timeout,
+        call = call
+      )
     },
     read_next = function(loop) {
       if (loop$generation != private$read_generation) {
@@ -478,17 +483,20 @@ TailcatConnection = R6::R6Class(
         private$read_cancel = NULL
         return(invisible())
       }
-      reader = if (loop$messages) message_reader(loop$max_bytes) else single_reader()
       op = if (loop$messages) "read a message" else "read"
-      private$read_cancel = start_reader(
-        private$handle,
-        reader,
-        Inf,
-        private$context(op, Inf),
-        NULL,
-        done = \(value) private$read_value(value, loop),
-        fail = \(cond) private$read_failed(cond, loop)
+      callback = rtc_callback(
+        function(result) {
+          value = private$check(result, op, Inf, call = NULL)
+          private$read_value(stream_value(value, NULL), loop)
+        },
+        on_error = \(cond) private$read_failed(cond, loop)
       )
+      cancel = if (loop$messages) {
+        rtc_stream_read(private$handle, "message", loop$max_bytes, Inf, callback)
+      } else {
+        rtc_conn_read(private$handle, 65536L, Inf, callback)
+      }
+      private$read_cancel = \() rtc_cancel(cancel)
       invisible()
     },
     read_value = function(value, loop) {
@@ -619,12 +627,6 @@ TailcatConnection = R6::R6Class(
   )
 )
 
-# Never reads past max_bytes + 1, so a stream that is too long is detected
-# while consuming as little of the rest as possible.
-read_all_chunk = function(max_bytes, total) {
-  min(max_read_size, max_bytes - total + 1)
-}
-
 too_long_headline = function(max_bytes) {
   paste0(
     "The stream is longer than `max_bytes` (",
@@ -638,10 +640,6 @@ too_long_bullets = c(i = "The bytes read were discarded; the connection stays op
 
 exact_op = function(n) {
   paste0("read ", format_count(n), if (n == 1) " byte" else " bytes")
-}
-
-byte_total = function(total) {
-  if (total <= .Machine$integer.max) as.integer(total) else total
 }
 
 convert_read = function(x, as, call = rlang::caller_env()) {

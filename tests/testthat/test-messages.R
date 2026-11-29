@@ -2,60 +2,6 @@ test_that("message lengths are 4-byte unsigned big-endian", {
   expect_identical(encode_length(0), as.raw(c(0, 0, 0, 0)))
   expect_identical(encode_length(258), as.raw(c(0, 0, 1, 2)))
   expect_identical(encode_length(.Machine$integer.max), as.raw(c(0x7f, 0xff, 0xff, 0xff)))
-  expect_identical(decode_length(as.raw(c(0, 0, 1, 2))), 258)
-  expect_identical(decode_length(as.raw(c(0xff, 0xff, 0xff, 0xff))), 2^32 - 1)
-  for (n in c(0, 1, 255, 256, 65536, 1e6, .Machine$integer.max)) {
-    expect_identical(decode_length(encode_length(n)), as.double(n))
-  }
-})
-
-test_that("the readers report what they consumed", {
-  r = exact_reader(5)
-  expect_null(r$start())
-  expect_identical(r$want(), 5)
-  expect_null(r$feed(as.raw(1:2)))
-  expect_identical(r$want(), 3)
-  expect_identical(r$feed(as.raw(3:5))$value, as.raw(1:5))
-
-  expect_identical(exact_reader(0)$start()$value, raw(0))
-  expect_identical(exact_reader(1e6)$want(), 65536)
-  expect_identical(exact_reader(3)$feed(NULL), list(value = NULL))
-
-  r = exact_reader(5)
-  r$feed(as.raw(1:2))
-  out = r$feed(NULL)
-  expect_identical(out$error$bytes, 2L)
-  expect_identical(out$error$headline, "The stream ended after 2 of 5 bytes.")
-
-  r = message_reader(Inf)
-  expect_identical(r$want(), 4)
-  expect_null(r$feed(as.raw(c(0, 0))))
-  expect_identical(r$want(), 2)
-  expect_null(r$feed(as.raw(c(0, 3))))
-  expect_identical(r$want(), 3)
-  expect_null(r$feed(as.raw(1)))
-  expect_identical(r$total(), 5)
-  out = r$feed(NULL)
-  expect_identical(out$error$bytes, 5L)
-  expect_identical(out$error$headline, "The stream ended after 1 of the message's 3 bytes.")
-
-  r = message_reader(10)
-  out = r$feed(as.raw(c(0, 0, 0, 11)))
-  expect_identical(out$error$bytes, 4L)
-  expect_match(out$error$headline, "11 bytes, more than `max_bytes` (10)", fixed = TRUE)
-
-  r = message_reader(Inf)
-  out = r$feed(as.raw(c(0x80, 0, 0, 0)))
-  expect_match(out$error$headline, "more than `max_bytes` (2,147,483,647)", fixed = TRUE)
-
-  expect_identical(message_reader(Inf)$feed(as.raw(c(0, 0, 0, 0)))$value, raw(0))
-  expect_identical(message_reader(Inf)$feed(NULL), list(value = NULL))
-  r = message_reader(Inf)
-  r$feed(as.raw(0))
-  expect_identical(
-    r$feed(NULL)$error$headline,
-    "The stream ended in the middle of a message header."
-  )
 })
 
 test_that("read_exact() reads exactly n bytes across chunks and returns NULL at a clean end", {
@@ -223,4 +169,21 @@ test_that("the framing methods are TCP only and check their arguments", {
     class = "tailcat_invalid_argument"
   )
   expect_error(pair$client$read_message(as = "chr"), "as", class = "tailcat_invalid_argument")
+})
+
+test_that("a fragmented header and an unsigned oversized length are handled on the wire", {
+  skip_relay()
+  srv = relay_server()
+  lst = srv$listen(0)
+  cl = relay_client(srv$address)
+  pair = connect_pair(lst, cl, lst$port)
+  pair$client$write(as.raw(c(0, 0)))
+  frame = pair$server$read_message_async(timeout = 10, as = "text")
+  pair$client$write(as.raw(c(0, 3)))$write("abc")
+  expect_identical(wait_for(frame), "abc")
+  pair$client$write(as.raw(rep(255, 4)))
+  cond = tryCatch(pair$server$read_message(timeout = 10), error = identity)
+  expect_s3_class(cond, "tailcat_failure")
+  expect_identical(cond$bytes, 4L)
+  expect_match(conditionMessage(cond), "4,294,967,295 bytes", fixed = TRUE)
 })

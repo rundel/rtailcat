@@ -144,10 +144,6 @@ test_that("read_all() and read_all_async() check max_bytes", {
   for (value in list(-1, 1.5, NA, NA_real_, NaN, "1", c(1, 2), numeric(0), -Inf, TRUE)) {
     expect_error(check_max_bytes(value), "max_bytes", class = "tailcat_invalid_argument")
   }
-  expect_identical(read_all_chunk(Inf, 10), 65536)
-  expect_identical(read_all_chunk(10, 0), 11)
-  expect_identical(read_all_chunk(1e6, 0), 65536)
-  expect_identical(read_all_chunk(1e6, 999990), 11)
   expect_match(too_long_headline(1e6), "(1,000,000 bytes)", fixed = TRUE)
   expect_match(too_long_headline(1), "(1 byte)", fixed = TRUE)
 })

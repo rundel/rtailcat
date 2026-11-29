@@ -72,6 +72,10 @@ rtc_conn_read <- function(conn, n, timeout, callback) {
   .Call(`_rtailcat_rtc_conn_read`, conn, n, timeout, callback)
 }
 
+rtc_stream_read <- function(conn, mode, limit, timeout, callback) {
+  .Call(`_rtailcat_rtc_stream_read`, conn, mode, limit, timeout, callback)
+}
+
 rtc_conn_write <- function(conn, data, timeout, callback) {
   .Call(`_rtailcat_rtc_conn_write`, conn, data, timeout, callback)
 }

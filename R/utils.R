@@ -44,10 +44,6 @@ with_canceler = function(promise, canceler) {
   promise
 }
 
-canceled_error = function(bytes = 0L) {
-  structure(list(status = status_canceled, message = "", bytes = bytes), class = "rtc_error")
-}
-
 network_tcp = 1L
 network_udp = 2L
 

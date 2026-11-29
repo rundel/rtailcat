@@ -262,6 +262,9 @@ enum class Op {
   ListenerAccept,
   ClientDial,
   ConnRead,
+  ReadExact,
+  ReadMessage,
+  ReadAll,
   ConnWrite,
   ConnCloseWrite,
   Info,
@@ -271,6 +274,10 @@ enum class Op {
   Drain,
   AddressResolve
 };
+
+bool is_stream_read(Op op) {
+  return op == Op::ReadExact || op == Op::ReadMessage || op == Op::ReadAll;
+}
 
 using steady = std::chrono::steady_clock;
 
@@ -291,6 +298,9 @@ struct Job {
   std::string s2;
   std::vector<unsigned char> buf;
   size_t n = 0;
+  double limit = 0;
+  double expected = 0;
+  const char* read_problem = nullptr;
   int loop_id = 0;
   // A TCP read with timeout = 0: the worker asks tc_conn_readable() first and
   // reads (with a token without deadline) only if data or end of stream is
@@ -412,6 +422,62 @@ bool arg_callback(const cpp11::sexp& callback) {
 
 // ---- Execution (worker thread) ---------------------------------------------
 
+bool probe_ready(Job& j);
+
+// The worker owns the read lane and cancellation token until the whole
+// operation finishes, including the transition from a frame header to its body.
+void read_stream(Job& j, char** err) {
+  unsigned char chunk[max_read_size];
+  bool header = j.op == Op::ReadMessage;
+  j.expected = header ? 4 : j.limit;
+  for (;;) {
+    double remaining = j.expected - static_cast<double>(j.buf.size());
+    if (j.op == Op::ReadAll) {
+      ++remaining;  // One extra byte distinguishes a full stream from an oversized one.
+    }
+    if (remaining == 0) {
+      return;
+    }
+    if (j.probe && !probe_ready(j)) {
+      return;
+    }
+    size_t want = static_cast<size_t>(std::min<double>(max_read_size, remaining));
+    size_t got = 0;
+    j.status = tc_conn_read(j.h, j.token, chunk, want, &got, err);
+    j.count += got;
+    j.buf.insert(j.buf.end(), chunk, chunk + got);
+    if (j.op == Op::ReadAll && j.buf.size() > j.limit) {
+      j.read_problem = "stream_limit";
+      return;
+    }
+    if (header && j.buf.size() == 4) {
+      uint32_t length = 0;
+      for (auto byte : j.buf) {
+        length = (length << 8) | byte;
+      }
+      j.expected = length;
+      j.buf.clear();
+      header = false;
+      if (length > j.limit || length > INT_MAX) {
+        j.read_problem = "message_limit";
+        return;
+      }
+    }
+    if (j.status == TC_EOF) {
+      if (j.op == Op::ReadAll || (!header && j.buf.size() == j.expected)) {
+        j.status = TC_OK;
+      } else if (j.count > 0) {
+        j.read_problem = header ? "short_header" :
+                         j.op == Op::ReadMessage ? "short_body" : "short_exact";
+      }
+      return;
+    }
+    if (j.status != TC_OK) {
+      return;
+    }
+  }
+}
+
 void execute(Job& j) {
   char* err = nullptr;
   char* out = nullptr;
@@ -427,6 +493,11 @@ void execute(Job& j) {
       break;
     case Op::ClientDial:
       j.status = tc_client_dial(j.h, j.token, j.port, j.network, &j.out_h, &err);
+      break;
+    case Op::ReadExact:
+    case Op::ReadMessage:
+    case Op::ReadAll:
+      read_stream(j, &err);
       break;
     case Op::ConnRead:
       if (j.n > 0) {
@@ -559,7 +630,7 @@ void async_complete(void* data);
 void worker_main(std::shared_ptr<Job> j, AsyncCall* call) {
   // Nothing may escape a detached thread: std::terminate would end R.
   try {
-    if ((!j->lane || wait_turn(*j)) && (!j->probe || probe_ready(*j))) {
+    if ((!j->lane || wait_turn(*j)) && (!j->probe || j->op != Op::ConnRead || probe_ready(*j))) {
       execute(*j);
     }
   } catch (...) {
@@ -590,6 +661,23 @@ cpp11::sexp build_result(Job& j) {
       j.handle->closed.load()) {
     status = TC_CLOSED;
     message.clear();
+  }
+
+  if (is_stream_read(j.op)) {
+    if (j.read_problem) {
+      cpp11::sexp out = cpp11::writable::list({
+          "problem"_nm = j.read_problem, "bytes"_nm = byte_count(j.count),
+          "expected"_nm = j.expected, "limit"_nm = j.limit});
+      out.attr("class") = "rtc_read_problem";
+      return out;
+    }
+    if (status == TC_EOF) {
+      return cpp11::sexp();
+    }
+    if (status != TC_OK) {
+      return make_error(status, message, j.count);
+    }
+    return cpp11::writable::raws(j.buf.begin(), j.buf.end());
   }
 
   if (j.op == Op::ConnRead) {
@@ -816,8 +904,8 @@ cpp11::sexp submit(const std::shared_ptr<Job>& j, const cpp11::sexp* handle_x,
     j->h = hp->h;
   }
 
-  j->probe = timeout == 0 && j->op == Op::ConnRead && j->n > 0 && hp != nullptr &&
-             hp->network == network_tcp;
+  j->probe = timeout == 0 && hp != nullptr && hp->network == network_tcp &&
+             ((j->op == Op::ConnRead && j->n > 0) || is_stream_read(j->op));
   char* err = nullptr;
   int32_t st = tc_token_new(j->probe ? -1 : ns, &j->token, &err);
   if (st != TC_OK) {
@@ -1135,6 +1223,24 @@ cpp11::sexp rtc_conn_read(cpp11::sexp conn, double n, double timeout,
     problem = "rtailcat: n must be a non-negative number of bytes";
   } else {
     j->n = std::min(static_cast<size_t>(n), max_read_size);
+  }
+  return submit(j, &conn, p, timeout, callback, problem, LANE_READ);
+}
+
+[[cpp11::register]]
+cpp11::sexp rtc_stream_read(cpp11::sexp conn, std::string mode, double limit, double timeout,
+                            cpp11::sexp callback) {
+  fork_guard();
+  Handle* p = arg_handle(conn, KIND_CONNECTION, "conn");
+  Op op = mode == "exact" ? Op::ReadExact : mode == "all" ? Op::ReadAll : Op::ReadMessage;
+  auto j = std::make_shared<Job>(op);
+  j->limit = limit;
+  const char* problem = nullptr;
+  if (mode != "exact" && mode != "all" && mode != "message") {
+    problem = "rtailcat: unknown stream read mode";
+  } else if (!(limit >= 0) || std::floor(limit) != limit ||
+             (op == Op::ReadExact && limit > INT_MAX) || (p && p->network != network_tcp)) {
+    problem = "rtailcat: invalid TCP stream read";
   }
   return submit(j, &conn, p, timeout, callback, problem, LANE_READ);
 }

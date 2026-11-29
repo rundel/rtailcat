@@ -132,6 +132,13 @@ extern "C" SEXP _rtailcat_rtc_conn_read(SEXP conn, SEXP n, SEXP timeout, SEXP ca
   END_CPP11
 }
 // rtailcat.cpp
+cpp11::sexp rtc_stream_read(cpp11::sexp conn, std::string mode, double limit, double timeout, cpp11::sexp callback);
+extern "C" SEXP _rtailcat_rtc_stream_read(SEXP conn, SEXP mode, SEXP limit, SEXP timeout, SEXP callback) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(rtc_stream_read(cpp11::as_cpp<cpp11::decay_t<cpp11::sexp>>(conn), cpp11::as_cpp<cpp11::decay_t<std::string>>(mode), cpp11::as_cpp<cpp11::decay_t<double>>(limit), cpp11::as_cpp<cpp11::decay_t<double>>(timeout), cpp11::as_cpp<cpp11::decay_t<cpp11::sexp>>(callback)));
+  END_CPP11
+}
+// rtailcat.cpp
 cpp11::sexp rtc_conn_write(cpp11::sexp conn, cpp11::raws data, double timeout, cpp11::sexp callback);
 extern "C" SEXP _rtailcat_rtc_conn_write(SEXP conn, SEXP data, SEXP timeout, SEXP callback) {
   BEGIN_CPP11
@@ -216,6 +223,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_rtailcat_rtc_server_listen",        (DL_FUNC) &_rtailcat_rtc_server_listen,        5},
     {"_rtailcat_rtc_server_new",           (DL_FUNC) &_rtailcat_rtc_server_new,           1},
     {"_rtailcat_rtc_server_start",         (DL_FUNC) &_rtailcat_rtc_server_start,         3},
+    {"_rtailcat_rtc_stream_read",          (DL_FUNC) &_rtailcat_rtc_stream_read,          5},
     {NULL, NULL, 0}
 };
 }

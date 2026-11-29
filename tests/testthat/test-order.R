@@ -108,3 +108,24 @@ test_that("a read and a write on one connection still run at the same time", {
   pair$server$write("b")
   expect_identical(wait_for(queued, 10), "b")
 })
+
+test_that("each queued stream read consumes its entire record", {
+  skip_relay()
+  srv = relay_server()
+  lst = srv$listen(0)
+  cl = relay_client(srv$address)
+  pair = connect_pair(lst, cl, lst$port)
+
+  first = pair$server$read_message_async(as = "text", timeout = 10)
+  second = pair$server$read_message_async(as = "text", timeout = 10)
+  exact = pair$server$read_exact_async(100000, timeout = 10)
+  payload = rep(as.raw(42), 100000)
+  pair$client$write_message("abcd")$write_message("efgh")$write(payload)$write("tail")
+  pair$client$close_write()
+
+  # A blocking read behind async reads must progress without running later callbacks.
+  expect_identical(pair$server$read_all(as = "text", timeout = 10), "tail")
+  expect_identical(wait_for(first), "abcd")
+  expect_identical(wait_for(second), "efgh")
+  expect_identical(wait_for(exact), payload)
+})

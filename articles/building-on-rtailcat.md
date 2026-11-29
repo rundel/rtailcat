@@ -272,15 +272,34 @@ is idle, or while Shiny is running.
 ``` r
 
 progress_record = function(monitor, datagram) {
-  # Stores one report, ignoring datagrams that are not JSON objects naming their job
+  # Store reports with a job name and a positive integer sequence number
 
   event = tryCatch(
-    datagram |> rawToChar() |> jsonlite::fromJSON(),
+    datagram |> rawToChar() |> jsonlite::fromJSON(simplifyVector = FALSE),
     error = \(e) NULL
   )
-  if (is.list(event) && is.character(event$job) && length(event$job) == 1) {
-    monitor$events[[length(monitor$events) + 1]] = event
-    monitor$last_seen[[event$job]] = Sys.time()
+  if (
+    !is.list(event) ||
+      is.null(names(event)) ||
+      anyDuplicated(names(event)) ||
+      any(!nzchar(names(event)))
+  ) {
+    return(invisible(monitor))
+  }
+  job = event[["job"]]
+  seq = event[["seq"]]
+  if (
+    is.character(job) &&
+      length(job) == 1L &&
+      nzchar(job) &&
+      is.numeric(seq) &&
+      length(seq) == 1L &&
+      is.finite(seq) &&
+      seq >= 1 &&
+      seq == floor(seq)
+  ) {
+    monitor$events[[length(monitor$events) + 1L]] = event
+    monitor$last_seen[[job]] = Sys.time()
   }
   invisible(monitor)
 }
@@ -320,13 +339,24 @@ progress_data = function(monitor) {
     return(tibble::tibble(job = character(), seq = integer()))
   }
 
-  # Reports may carry different fields
+  # Keep arrays and objects in list-columns so each report contributes one row.
   cols = events |> lapply(names) |> unlist() |> unique()
-  rows = lapply(events, \(e) {
-    e[setdiff(cols, names(e))] = NA
-    tibble::as_tibble(e[cols])
+  columns = lapply(cols, function(name) {
+    values = lapply(events, \(event) event[[name]])
+    scalar = vapply(
+      values,
+      \(x) is.null(x) || (is.atomic(x) && length(x) == 1L),
+      logical(1)
+    )
+    if (all(scalar)) {
+      return(unlist(
+        lapply(values, \(x) if (is.null(x)) NA else x),
+        use.names = FALSE
+      ))
+    }
+    values
   })
-  out = do.call(rbind, rows)
+  out = tibble::as_tibble(stats::setNames(columns, cols))
   out[order(out$job, out$seq), ]
 }
 
@@ -350,15 +380,18 @@ print.progress_monitor = function(x, ...) {
 }
 ```
 
-A report that is malformed, for example one sent by something other than
-`progress_report()`, is ignored. Since a monitor accepts reports from
-anyone who has its address, it does nothing with them other than store
-them. The monitor also notes when it last heard from each job, which it
-keeps to itself rather than adding to the reports: `progress_data()`
-returns what the jobs said. The print method uses the listener’s
-`$is_serving` to say whether the monitor is still collecting. If reading
-from a flow fails, the read loop closes it; the `on_error` callback that
-does nothing keeps that from showing up as a warning.
+Each report must be a JSON object with unique, nonempty field names, a
+nonempty string `job`, and a positive integer `seq`. The monitor ignores
+malformed reports. Scalar fields become ordinary columns. A field
+containing a JSON array or object becomes a list-column with one entry
+per report. Since a monitor accepts reports from anyone who has its
+address, it does nothing with them other than store them. The monitor
+also notes when it last heard from each job, which it keeps to itself
+rather than adding to the reports: `progress_data()` returns what the
+jobs said. The print method uses the listener’s `$is_serving` to say
+whether the monitor is still collecting. If reading from a flow fails,
+the read loop closes it; the `on_error` callback that does nothing keeps
+that from showing up as a warning.
 
 The job side dials the monitor once and then sends one datagram per
 report. Each report carries the job name and a sequence number, so the
@@ -380,6 +413,9 @@ carries, `job` and `seq`, are refused.
 progress_reporter = function(address, job, port = 9000L) {
   # Connects a job to a monitor and returns a reporter for progress_report()
 
+  if (!is.character(job) || length(job) != 1L || is.na(job) || !nzchar(job)) {
+    cli::cli_abort("{.arg job} must be a nonempty string.")
+  }
   cl = TailcatClient$new(address)
   reporter = new.env(parent = emptyenv())
   reporter$client = cl
@@ -394,9 +430,17 @@ progress_report = function(.reporter, ...) {
   # Sends one report with the fields in `...` and returns the reporter
 
   fields = list(...)
-  reserved = intersect(names(fields), c("job", "seq"))
+  field_names = names(fields)
+  if (
+    length(field_names) != length(fields) || any(!nzchar(field_names)) || anyDuplicated(field_names)
+  ) {
+    cli::cli_abort("Give each report field a unique, nonempty name.")
+  }
+  reserved = intersect(field_names, c("job", "seq"))
   if (length(reserved) > 0) {
-    cli::cli_abort("A report cannot have {cli::qty(reserved)}field{?s} named {.field {reserved}}.")
+    cli::cli_abort(
+      "A report cannot have {cli::qty(reserved)}field{?s} named {.field {reserved}}."
+    )
   }
   seq = .reporter$seq + 1L
   .reporter$seq = seq

@@ -1,10 +1,10 @@
 # Pass a tailcat address through a file
 
-`tailcat_address_write()` writes a server's address to a file that only
-the current user can read, and `tailcat_address_read()` reads it back,
-for scripts and jobs that hand an address over through a shared file
-system rather than printing it. The address is a secret: anyone who can
-read it can connect to the server.
+`tailcat_address_write()` writes a server's address to a file, and
+`tailcat_address_read()` reads it back, for scripts and jobs that hand
+an address over through a shared file system rather than printing it.
+The address is a secret: anyone who can read it can connect to the
+server.
 
 ## Usage
 

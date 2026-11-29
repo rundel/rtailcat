@@ -99,14 +99,11 @@ Key native-layer rules:
   attaches a canceler function as the `rtailcat_cancel` attribute of the
   promise, and
   [`tailcat_cancel()`](https://rundel.github.io/rtailcat/reference/tailcat_cancel.md)
-  calls it. Multi-step reads (`read_all`, `read_exact`, `read_message`,
-  and the read loop) are reader objects in `R/reading.R`
-  (`start`/`want`/`feed`/`total`), run by one driver for blocking calls
-  (`run_reader()`) and one for asynchronous calls (`start_reader()`,
-  wrapped by `reader_promise()`); the asynchronous driver returns a
-  canceler that cancels the step in flight and stops further steps, and
-  the promise carries it. A new multi-step read should be a reader, not
-  its own loop. `TailcatListener$stop_serving()` uses the same handle to
+  calls it. TCP stream reads (`read_all`, `read_exact`, and
+  `read_message`) hold a single native read job and cancellation token
+  across every chunk. The read loop submits one job per chunk or
+  message. `R/reading.R` translates native protocol failures into R
+  conditions. `TailcatListener$stop_serving()` uses the same handle to
   cancel the serve loop’s pending accept, and
   `TailcatConnection$stop_reading()` the read loop’s canceler; in both a
   generation counter keeps late callbacks from an old loop from touching
@@ -277,8 +274,12 @@ CI: `.github/workflows/R-CMD-check.yaml` and `pkgdown.yaml` are the
 r-lib/actions templates plus an `actions/setup-go` step that reads the
 Go version from `src/go/go.mod` (both workflows install the package, so
 both need Go). `setup-r` sets `NOT_CRAN=true`, so the check runs the
-network tests against the local relay. The check uses
-`error-on: "error"` because of the one expected Go-runtime warning,
+network tests, and the check workflow sets `RTAILCAT_TEST_RELAY=local`,
+so a relay that cannot be built or started fails the run instead of
+silently moving the tests to the public relays. A final step greps
+`testthat.Rout` for the setup’s “using a local relay” line, which also
+catches the network tests being skipped or pointed elsewhere. The check
+uses `error-on: "error"` because of the one expected Go-runtime warning,
 which means a new warning does not fail CI; read the check log when
 changing compiled code or docs.
 
@@ -477,10 +478,11 @@ the owner’s decision there are no R-side workarounds.
   [`tailcat_address_write()`](https://rundel.github.io/rtailcat/reference/tailcat_address_write.md))
   go through `write_private()` in `R/files.R`: written under
   `Sys.umask("077")` to a temporary file in the target folder and
-  renamed into place, refusing to overwrite unless `overwrite = TRUE`.
-  Readers warn (`tailcat_warning`) when the file is readable by group or
-  others. Keys files are JSON with `private_key`, `public_key`,
-  `preshared_key`; address files are one line.
+  published with an exclusive rename or hard link unless
+  `overwrite = TRUE` requests replacement. Readers warn
+  (`tailcat_warning`) when the file is readable by group or others. Keys
+  files are JSON with `private_key`, `public_key`, `preshared_key`;
+  address files are one line.
 - Relay options `rtailcat.region` (servers) and `rtailcat.relay_map_url`
   (servers, clients,
   [`tailcat_address_resolve()`](https://rundel.github.io/rtailcat/reference/tailcat_address_resolve.md))

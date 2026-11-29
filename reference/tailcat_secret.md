@@ -120,7 +120,7 @@ keys$private_key
 str(keys)
 #> List of 3 (class tailcat_keys)
 #>  $ private_key  : <tailcat_secret> <redacted> 
-#>  $ public_key   : chr "nodekey:7af5c1a59ca944d5674db146fa73de387ac2d2e4f2b23b71e69e441e92a06602" 
+#>  $ public_key   : chr "nodekey:6eb768e55f83051be0d782b22b721b5d48601991cb2f5b9f45572369615aea44" 
 #>  $ preshared_key: <tailcat_secret> <redacted> 
 nchar(keys$private_key) > 0
 #> [1] TRUE

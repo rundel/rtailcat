@@ -47,7 +47,8 @@ hold the full values
 [`dput()`](https://rdrr.io/r/base/dput.html) shows them), so store them
 securely:
 [`tailcat_keys_save()`](https://rundel.github.io/rtailcat/reference/tailcat_keys_save.md)
-writes them to a file only you can read.
+creates a file with owner-only permissions on Unix. On Windows, choose a
+folder only you can read.
 
 ## Examples
 
@@ -55,9 +56,9 @@ writes them to a file only you can read.
 keys = tailcat_keygen()
 keys
 #> <tailcat_keys>
-#>   public_key:    nodekey:8aead8c654cbc7a51dad2cfad232e622041e9c0f897182e9f1b69d8f0d1bd468
+#>   public_key:    nodekey:b0a70b561fe466ae6a9f4ef043606b1d4cf1e3d8f4b254efd2f3bf62ce70ac78
 #>   private_key:   <redacted>
 #>   preshared_key: <redacted>
 keys$public_key
-#> [1] "nodekey:8aead8c654cbc7a51dad2cfad232e622041e9c0f897182e9f1b69d8f0d1bd468"
+#> [1] "nodekey:b0a70b561fe466ae6a9f4ef043606b1d4cf1e3d8f4b254efd2f3bf62ce70ac78"
 ```

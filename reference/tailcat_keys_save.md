@@ -2,11 +2,12 @@
 
 `tailcat_keys_save()` writes keys from
 [`tailcat_keygen()`](https://rundel.github.io/rtailcat/reference/tailcat_keygen.md)
-to a file that only the current user can read, and `tailcat_keys_load()`
-reads them back. Together they give a server a stable address, or a
-client a stable public key, across R sessions. `tailcat_keygen(path)`
-combines the two: it loads the keys from `path` if the file exists and
-otherwise generates keys and saves them there.
+to a file, and `tailcat_keys_load()` reads them back. Together they give
+a server a stable address, or a client a stable public key, across R
+sessions. `tailcat_keygen(path)` combines the two: it loads the keys
+from `path` if the file exists and otherwise generates keys and saves
+them there. Concurrent calls that initialize the same file return the
+same keys.
 
 ## Usage
 

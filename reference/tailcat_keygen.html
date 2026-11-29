@@ -59,7 +59,7 @@
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>The private key and the pre-shared key are secrets. They are <a href="tailcat_secret.html">tailcat_secret</a> strings, so <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>, <code><a href="https://rdrr.io/r/base/format.html" class="external-link">format()</a></code>, and <code><a href="https://rdrr.io/r/utils/str.html" class="external-link">str()</a></code> of the keys, or of the elements, show only the public key and <code>&lt;redacted&gt;</code>. The elements still hold the full values (<code><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character()</a></code> or <code><a href="https://rdrr.io/r/base/class.html" class="external-link">unclass()</a></code> returns them, and <code><a href="https://rdrr.io/r/base/dput.html" class="external-link">dput()</a></code> shows them), so store them securely: <code><a href="tailcat_keys_save.html">tailcat_keys_save()</a></code> writes them to a file only you can read.</p>
+    <p>The private key and the pre-shared key are secrets. They are <a href="tailcat_secret.html">tailcat_secret</a> strings, so <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>, <code><a href="https://rdrr.io/r/base/format.html" class="external-link">format()</a></code>, and <code><a href="https://rdrr.io/r/utils/str.html" class="external-link">str()</a></code> of the keys, or of the elements, show only the public key and <code>&lt;redacted&gt;</code>. The elements still hold the full values (<code><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character()</a></code> or <code><a href="https://rdrr.io/r/base/class.html" class="external-link">unclass()</a></code> returns them, and <code><a href="https://rdrr.io/r/base/dput.html" class="external-link">dput()</a></code> shows them), so store them securely: <code><a href="tailcat_keys_save.html">tailcat_keys_save()</a></code> creates a file with owner-only permissions on Unix. On Windows, choose a folder only you can read.</p>
     </div>
 
     <div class="section level2">
@@ -67,11 +67,11 @@
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">keys</span> <span class="op">=</span> <span class="fu">tailcat_keygen</span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">keys</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;tailcat_keys&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   public_key:    nodekey:8aead8c654cbc7a51dad2cfad232e622041e9c0f897182e9f1b69d8f0d1bd468</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   public_key:    nodekey:b0a70b561fe466ae6a9f4ef043606b1d4cf1e3d8f4b254efd2f3bf62ce70ac78</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   private_key:   &lt;redacted&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   preshared_key: &lt;redacted&gt;</span>
 <span class="r-in"><span><span class="va">keys</span><span class="op">$</span><span class="va">public_key</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "nodekey:8aead8c654cbc7a51dad2cfad232e622041e9c0f897182e9f1b69d8f0d1bd468"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "nodekey:b0a70b561fe466ae6a9f4ef043606b1d4cf1e3d8f4b254efd2f3bf62ce70ac78"</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

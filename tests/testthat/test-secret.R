@@ -44,6 +44,7 @@ test_that("a tailcat_secret redacts every display but keeps its value for use", 
 test_that("subsetting and combining a tailcat_secret keep it redacted", {
   values = c("tcSECRETone0123456789", "tcSECRETtwo0123456789")
   secret = rtailcat:::new_secret(values[[1]])
+  expect_identical(c("prefix", secret), c("prefix", values[[1]]))
   both = c(secret, values[[2]])
   expect_s3_class(both, "tailcat_secret")
   expect_identical(unclass(both), values)

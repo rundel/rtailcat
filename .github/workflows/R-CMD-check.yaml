@@ -28,6 +28,9 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
+      # Fail the run if the local relay cannot be started, instead of falling back to the
+      # public relays.
+      RTAILCAT_TEST_RELAY: local
 
     steps:
       - uses: actions/checkout@v6
@@ -62,3 +65,10 @@ jobs:
           # R CMD check always reports one WARNING for this package: the Go runtime in the
           # static archive references stderr, abort, and exit. Fail on errors only.
           error-on: '"error"'
+
+      # RTAILCAT_TEST_RELAY=local only rules out the fallback to the public relays. This also
+      # catches the network tests being skipped (NOT_CRAN unset, RTAILCAT_SKIP_ONLINE) or
+      # pointed at another relay (RTAILCAT_TEST_REGION).
+      - name: Confirm the tests used the local relay
+        run: grep -h "rtailcat tests: using a local relay" check/rtailcat.Rcheck/tests/testthat.Rout
+        shell: bash

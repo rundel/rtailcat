@@ -16,7 +16,7 @@ Full documentation is at <https://rundel.github.io/rtailcat/>.
 
 ## Installation
 
-Building the package needs a Go toolchain (version 1.27.2 or newer, see `src/go/go.mod`), a C compiler, and GNU make; on Windows that means [Rtools](https://cran.r-project.org/bin/windows/Rtools/) plus Go on the `PATH`. `configure` looks for Go in the `RTAILCAT_GO` environment variable, on the `PATH`, and in a few common install locations, and fails with an explanation if it cannot find a recent enough version. It never downloads Go itself.
+Building the package needs a Go toolchain (version 1.27.4 or newer, see `src/go/go.mod`), C and C++17 compilers, and GNU make; on Windows that means [Rtools](https://cran.r-project.org/bin/windows/Rtools/) plus Go on the `PATH`. `configure` looks for Go in the `RTAILCAT_GO` environment variable, on the `PATH`, and in a few common install locations, and fails with an explanation if it cannot find a recent enough version. It never downloads Go itself.
 
 The first build downloads the pinned, checksum-verified Go modules unless the source tree contains `src/go/vendor/` (created by `tools/vendor.sh`), in which case it builds offline. A tarball built from a vendored tree is meant for offline or self-contained installs, not for CRAN: the vendored Go sources include file paths longer than 100 bytes, so `R CMD build` warns that such paths are not portable to every tar implementation. The warning is expected and does not affect installing with a current R.
 
@@ -34,7 +34,7 @@ R CMD INSTALL rtailcat
 
 ## A server and a client
 
-Run the server in one R session. It listens on port 8080 of its tailcat address and writes the address to a file that only you can read; give that file to the client by any private channel.
+Run the server in one R session. It listens on port 8080 of its tailcat address and writes the address to a file (on Windows, run this in a folder only you can read); give that file to the client by any private channel.
 
 ``` r
 library(rtailcat)
@@ -166,9 +166,9 @@ Blocking calls can be interrupted with Ctrl-C or Esc. If the operation completes
 
 ## Security
 
-A tailcat address is a credential. It contains the server's public key, relay details, and a pre-shared key, and anyone who has it can connect to every port the server listens on. Share it privately and do not commit it, log it, or paste it into chats or issues. Addresses, private keys, and pre-shared keys are returned as `tailcat_secret` strings: `print()`, `format()`, and `str()` show `<redacted>`, also after subsetting with `[` or combining with `c()`, as do `print()` and `str()` of lists that contain them (`format()` of a plain list only redacts from R 4.6.0; the lists this package returns redact in every version), while `writeLines()`, `paste()`, `as.character()`, and the functions of this package use the full value. `dput()`, `saveRDS()`, and explicit conversions reveal the value, so store secrets deliberately: `tailcat_reveal()` returns the plain string where you mean to show an address, and `tailcat_address_write()` and `tailcat_keys_save()` write files that only you can read. Servers fetch their address from tailcat when asked instead of keeping it in R, so saving a server object does not write its address to disk.
+A tailcat address is a credential. It contains the server's public key, relay details, and a pre-shared key, and anyone who has it can connect to every port the server listens on. Share it privately and do not commit it, log it, or paste it into chats or issues. Addresses, private keys, and pre-shared keys are returned as `tailcat_secret` strings: `print()`, `format()`, and `str()` show `<redacted>`, also after subsetting with `[` or combining with `c()` when the first argument is a secret (a plain string first drops the class and exposes the value), as do `print()` and `str()` of lists that contain them (`format()` of a plain list only redacts from R 4.6.0; the lists this package returns redact in every version), while `writeLines()`, `paste()`, `as.character()`, and the functions of this package use the full value. `dput()`, `saveRDS()`, and explicit conversions reveal the value, so store secrets deliberately: `tailcat_reveal()` returns the plain string where you mean to show an address, and `tailcat_address_write()` and `tailcat_keys_save()` create files with mode `0600` on Unix. On Windows these files inherit the permissions of their folder, so choose a folder only you can read. Servers fetch their address from tailcat when asked instead of keeping it in R, so saving a server object does not write its address to disk.
 
-By default each server gets a new key pair and address. To keep an address across restarts, create the keys with `keys = tailcat_keygen("~/.config/myapp/keys.json")`, which saves them to a file only you can read the first time and loads them from it afterwards, and pass them to `TailcatServer$new(key = keys)`, which uses both the private key and the pre-shared key. To accept only particular clients, give them stable keys (`TailcatClient$new(address, key = keys)`) and pass those keys, or just their public keys, in `allowed_clients` or to `$allow_client()`.
+By default each server gets a new key pair and address. To keep an address across restarts, create the keys with `keys = tailcat_keygen("~/.config/myapp/keys.json")`, which saves them on the first run and loads them from it afterwards, and pass them to `TailcatServer$new(key = keys)`, which uses both the private key and the pre-shared key. To accept only particular clients, give them stable keys (`TailcatClient$new(address, key = keys)`) and pass those keys, or just their public keys, in `allowed_clients` or to `$allow_client()`.
 
 ## Caveats
 

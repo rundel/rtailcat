@@ -16,7 +16,7 @@ A list of class \code{tailcat_keys} with elements \code{private_key}, \code{publ
 Generates a node key pair and a random pre-shared key locally, without network access. Pass the result as the \code{key} of a \link{TailcatServer} to give a server a stable identity and address across restarts, or pass it as the \code{key} of a \link{TailcatClient} to give a client a stable public key (useful with \code{allowed_clients}).
 }
 \details{
-The private key and the pre-shared key are secrets. They are \link{tailcat_secret} strings, so \code{print()}, \code{format()}, and \code{str()} of the keys, or of the elements, show only the public key and \verb{<redacted>}. The elements still hold the full values (\code{as.character()} or \code{unclass()} returns them, and \code{dput()} shows them), so store them securely: \code{\link[=tailcat_keys_save]{tailcat_keys_save()}} writes them to a file only you can read.
+The private key and the pre-shared key are secrets. They are \link{tailcat_secret} strings, so \code{print()}, \code{format()}, and \code{str()} of the keys, or of the elements, show only the public key and \verb{<redacted>}. The elements still hold the full values (\code{as.character()} or \code{unclass()} returns them, and \code{dput()} shows them), so store them securely: \code{\link[=tailcat_keys_save]{tailcat_keys_save()}} creates a file with owner-only permissions on Unix. On Windows, choose a folder only you can read.
 }
 \examples{
 keys = tailcat_keygen()

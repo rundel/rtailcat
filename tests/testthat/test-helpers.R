@@ -250,3 +250,35 @@ test_that("close(drain = ) drains before closing and is harmless when repeated",
   expect_error(other$close(drain = -1), "drain", class = "tailcat_invalid_argument")
   expect_false(other$is_closed)
 })
+
+test_that("concurrent key generation returns the published identity to both callers", {
+  skip_if_not_installed("processx")
+  dir = withr::local_tempdir()
+  path = file.path(dir, "new", "keys.json")
+  start = file.path(dir, "start")
+  code = c(
+    'cat("ready\n")',
+    paste0("while (!file.exists(", deparse(start), ")) Sys.sleep(0.01)"),
+    paste0("cat(tailcat_keygen(", deparse(path), ")$public_key)")
+  )
+  workers = lapply(1:2, \(i) child_r(code))
+  withr::defer(lapply(workers, \(p) p$kill()))
+  for (p in workers) {
+    expect_true("ready" %in% wait_child_line(p, "^ready$"))
+  }
+  file.create(start)
+  keys = lapply(workers, \(p) child_finish(p)$stdout)
+  expect_identical(keys, rep(list(tailcat_keys_load(path)$public_key), 2))
+})
+
+test_that("publishing a completed secret file refuses an occupied destination", {
+  dir = withr::local_tempdir()
+  target = file.path(dir, "keys.json")
+  first = file.path(dir, "first.tmp")
+  second = file.path(dir, "second.tmp")
+  writeLines("first", first)
+  writeLines("second", second)
+  expect_true(publish_file(first, target))
+  expect_false(publish_file(second, target))
+  expect_identical(readLines(target), "first")
+})

@@ -17,6 +17,8 @@ Depends:
 SystemRequirements: Go (>= 1.27.4), GNU make
 Imports:
     cli (>= 3.4.0),
+    graphics,
+    grDevices,
     jsonlite,
     later (>= 1.2.0),
     promises,
@@ -28,6 +30,7 @@ Suggests:
     httpuv,
     parallel,
     processx,
+    qrcode,
     quarto,
     shiny,
     testthat (>= 3.0.0),

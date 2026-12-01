@@ -20,6 +20,7 @@ Initial version, embedding tailcat's Go library through its C ABI (version 1).
 - `tailcat_wait()` and `tailcat_run()` run the later event loop from a script, until a promise settles or a condition holds.
 - The options `rtailcat.region` and `rtailcat.relay_map_url` set the relay for servers and clients created without those arguments.
 - `tailcat_udp_max_payload()` gives the largest UDP datagram (1232 bytes).
+- `tailcat_address_qr()` shows a server's address as a QR code, like `tailcat serve --qr` (which the library does not provide): as a plot in RStudio, Positron, and knitr, and as text in a terminal, with an error when the console is too narrow for it. It needs the 'qrcode' package.
 
 ## Departures from the C ABI
 

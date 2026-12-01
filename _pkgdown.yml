@@ -30,6 +30,7 @@ reference:
       - tailcat_address_parse
       - tailcat_address_resolve
       - tailcat_address_write
+      - tailcat_address_qr
   - title: Secrets
     desc: Redacted strings for addresses and keys.
     contents:

@@ -56,9 +56,9 @@ folder only you can read.
 keys = tailcat_keygen()
 keys
 #> <tailcat_keys>
-#>   public_key:    nodekey:fca45b0ea3485954315b9a9af427d91401095b691a1684447ec525379dae2108
+#>   public_key:    nodekey:680be0244547bac8a799fe326170746266fab77c7c28297b23b1d2424655dd68
 #>   private_key:   <redacted>
 #>   preshared_key: <redacted>
 keys$public_key
-#> [1] "nodekey:fca45b0ea3485954315b9a9af427d91401095b691a1684447ec525379dae2108"
+#> [1] "nodekey:680be0244547bac8a799fe326170746266fab77c7c28297b23b1d2424655dd68"
 ```

@@ -463,6 +463,11 @@ Create keys and inspect or resolve addresses locally.
 - [`tailcat_address_write()`](https://rundel.github.io/rtailcat/reference/tailcat_address_write.md)
   [`tailcat_address_read()`](https://rundel.github.io/rtailcat/reference/tailcat_address_write.md)
   : Pass a tailcat address through a file
+- [`tailcat_address_qr()`](https://rundel.github.io/rtailcat/reference/tailcat_address_qr.md)
+  [`format(`*`<tailcat_qr>`*`)`](https://rundel.github.io/rtailcat/reference/tailcat_address_qr.md)
+  [`print(`*`<tailcat_qr>`*`)`](https://rundel.github.io/rtailcat/reference/tailcat_address_qr.md)
+  [`plot(`*`<tailcat_qr>`*`)`](https://rundel.github.io/rtailcat/reference/tailcat_address_qr.md)
+  : Show a tailcat address as a QR code
 
 ## Secrets
 
